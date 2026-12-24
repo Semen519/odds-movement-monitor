@@ -4,9 +4,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import forward, history
+from app.api import auth, forward, history, info
 
 app = FastAPI(title="Odds Movement Monitor", description="Прогнозы с личной историей.")
+app.include_router(auth.router)
+app.include_router(info.router)
 app.include_router(forward.router)
 app.include_router(history.router)
 
