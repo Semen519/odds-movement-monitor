@@ -1,6 +1,19 @@
-from fastapi import FastAPI
+import logging
 
-from app.api.forward import router
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
-app = FastAPI(title="Odds Movement Monitor")
-app.include_router(router)
+from app.api import forward, history
+
+app = FastAPI(title="Odds Movement Monitor", description="Прогнозы с личной историей.")
+app.include_router(forward.router)
+app.include_router(history.router)
+
+
+@app.exception_handler(SQLAlchemyError)
+def database_error(request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    logging.getLogger(__name__).error(
+        "Ошибка БД при %s %s: %s", request.method, request.url.path, type(exc).__name__
+    )
+    return JSONResponse(status_code=503, content={"detail": "База данных недоступна"})
