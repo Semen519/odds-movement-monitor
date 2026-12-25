@@ -5,7 +5,7 @@
 | Участник | Код | Задачи |
 |---|---|---|
 | 1. ML | `app/ml`, `schemas/prediction.py`, `services/prediction.py`, `api/forward.py` | Обучение, признаки, `POST /forward` |
-| 2. БД | `app/db`, `migrations`, `api/history.py` | PostgreSQL, Alembic, запись прогнозов, `GET /history` с фильтрами и пагинацией, `DELETE /history` по JWT |
+| 2. БД | `app/db`, `migrations`, `api/history.py`, `services/history.py`, `schemas/history.py` | PostgreSQL, Alembic, запись прогнозов, [личная история и её удаление](#база-данных-и-история-прогнозов) |
 | 3. API | `app/main.py`, `app/core`, `api/auth.py`, `api/info.py` | JWT, регистрация, вход, `GET /info`, `GET /health`, настройки |
 | 4. Инфраструктура | `api/stats.py`, `tests`, Docker Compose, `pyproject.toml` | `GET /stats`, квантили времени ответа, контейнеры и проверки |
 
@@ -53,33 +53,39 @@ python -m mypy .
 python -m pytest -q
 ```
 
-Тесты по умолчанию используют временную SQLite. Для проверки с PostgreSQL
-задайте `TEST_DATABASE_URL` по [инструкции](README_DB.md).
+По умолчанию тесты применяют миграции к временной базе SQLite.
+Для проверки на PostgreSQL задайте в окружении `TEST_DATABASE_URL` с адресом
+тестовой базы вида `postgresql+psycopg://user:password@host:5432/dbname`.
+Пользователю БД нужны права на создание схем. Для каждого теста с БД
+[фикстура](tests/conftest.py) создаёт отдельную схему и удаляет её после проверки.
 
 ## Локальный запуск без Docker
 
-Сначала настройте PostgreSQL и .env по [инструкции](README_DB.md).
+Создайте базу PostgreSQL и пользователя с правом создавать в ней таблицы.
+В `checkpoint_4/.env` по образцу [.env.example](.env.example) укажите
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `JWT_SECRET_KEY` (от 32 байт).
+Шаблон `DATABASE_URL` подставляет имя базы, логин и пароль для подключения к `localhost:5432`.
+Если PostgreSQL запущен на другом хосте или порту, измените адрес в `DATABASE_URL`.
 
-Из `checkpoint_4` в виртуальном окружении Python 3.11:
+В виртуальном окружении Python 3.11 из каталога `checkpoint_4` установите
+зависимости, примените миграции, проверьте соответствие схемы моделям и запустите API.
 
 ```sh
 python -m pip install -e '.[dev]'
 python -m alembic upgrade head
+python -m alembic check
 python -m uvicorn app.main:app
 ```
 
 [Swagger](http://127.0.0.1:8000/docs) · [Пример запроса](example.json)
 
-```sh
-curl http://127.0.0.1:8000/forward -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d @example.json
-```
+Перед первым прогнозом пройдите [регистрацию и вход](#регистрация-и-вход).
 
 `p` — вероятность без маржи. В `others` передайте тот же исход у других букмекеров на тот же момент. Пропущенные значения признаков заполняются медианами train.
 
 Логистическая регрессия из чекпойнта 3 обучена на `home`, `draw`, `away`, `over_2.5`. Порог выбран по максимуму F1 на validation. Модель уже в `artifacts/model.joblib`. Повторное обучение — `python -m app.ml.train`.
 
 ## Регистрация и вход
-
 
 Пароль хранится как хеш Argon2. JWT действует 30 минут; срок задаётся через
 `ACCESS_TOKEN_EXPIRE_MINUTES`. Ключ `JWT_SECRET_KEY` должен содержать минимум 32 байта.
@@ -90,12 +96,53 @@ curl -X POST http://127.0.0.1:8000/auth/login -H 'Content-Type: application/json
 ```
 
 Скопируйте `access_token` в Authorize в `/docs` без префикса Bearer.
-Для curl задайте TOKEN полученным токеном:
+Для примеров с curl выполните `read -rs TOKEN` в Bash или Zsh, вставьте токен
+и нажмите Enter. Затем отправьте прогноз из каталога `checkpoint_4` в том же терминале.
 
 ```sh
 curl http://127.0.0.1:8000/forward -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @example.json
-curl http://127.0.0.1:8000/history -H "Authorization: Bearer $TOKEN"
 ```
 
 Публичный `/info` описывает модель; `/health` проверяет БД и загрузку модели,
 возвращая 200 при готовности и 503 при сбое.
+
+## База данных и история прогнозов
+
+[Модели SQLAlchemy ORM](app/db/models.py) описывают две связанные таблицы
+PostgreSQL. [Миграция Alembic](migrations/versions/0001_users_predictions.py)
+создаёт их и добавляет индексы для поиска прогнозов пользователя по времени и матчу.
+
+Таблица `users`: Идентификатор пользователя, уникальный логин, хеш пароля и время регистрации
+
+Таблица `predictions`: Время записи, матч, букмекер, исход, входные котировки и результат модели
+
+Для прогноза, просмотра и очистки истории нужен действующий JWT. Без него API
+возвращает `401`. Через `Depends` FastAPI передаёт обработчику [сессию БД](app/db/session.py)
+и [текущего пользователя](app/api/history_auth.py). Внешний ключ `predictions.user_id`
+связывает каждый прогноз с записью в `users`.
+
+При `POST /forward` [сервис](app/services/history.py) вычисляет прогноз и
+[сохраняет](app/db/history.py) запрос и результат в одной записи. API возвращает
+прогноз после подтверждения транзакции. При ошибке записи в БД транзакция
+откатывается, а API возвращает `503`.
+
+### Просмотр истории
+
+`GET /history` возвращает прогнозы владельца JWT от новых к старым.
+
+- Фильтры `fixture_id`, `bookmaker`, `outcome` и `is_anomaly` можно сочетать.
+- По времени записи выбираются прогнозы с `created_from` включительно до `created_to`
+- `limit` задаёт размер страницы от 1 до 100, `offset` - число пропускаемых записей.
+  По умолчанию сервис возвращает первые 20 записей.
+
+### Очистка истории
+
+**`DELETE /history` удаляет все прогнозы владельца JWT.** Фильтры удаления
+не поддерживаются. Учётная запись и прогнозы других пользователей сохраняются.
+
+```sh
+curl -X DELETE http://127.0.0.1:8000/history -H "Authorization: Bearer $TOKEN"
+```
+
+Если в истории был один прогноз, ответ будет `{"deleted":1}`. При повторном
+удалении пустой истории сервис вернёт `{"deleted":0}`.
