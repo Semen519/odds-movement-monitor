@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from app.api.history_auth import CurrentUser
+from app.api.auth import CurrentUser
 from app.db.history import delete_history
 from app.db.session import SessionDep
 from app.schemas.history import ErrorResponse, HistoryDeleted, HistoryPage, HistoryQuery

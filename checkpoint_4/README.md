@@ -118,7 +118,7 @@ PostgreSQL. [Миграция Alembic](migrations/versions/0001_users_prediction
 
 Для прогноза, просмотра и очистки истории нужен действующий JWT. Без него API
 возвращает `401`. Через `Depends` FastAPI передаёт обработчику [сессию БД](app/db/session.py)
-и [текущего пользователя](app/api/history_auth.py). Внешний ключ `predictions.user_id`
+и [текущего пользователя](app/api/auth.py). Внешний ключ `predictions.user_id`
 связывает каждый прогноз с записью в `users`.
 
 При `POST /forward` [сервис](app/services/history.py) вычисляет прогноз и

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.history_auth import CurrentUser
+from app.api.auth import CurrentUser
 from app.db.session import SessionDep
 from app.schemas.history import ErrorResponse
 from app.schemas.prediction import PredictionRequest, PredictionResponse
