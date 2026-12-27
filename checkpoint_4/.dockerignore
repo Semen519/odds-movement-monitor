@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!pyproject.toml
+!alembic.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+!artifacts/
+!artifacts/model.joblib
+**/__pycache__/
+**/*.pyc
+**/.env*

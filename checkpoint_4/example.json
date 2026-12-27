@@ -1,0 +1,17 @@
+{
+  "fixture_id": "id1000001772221432",
+  "bookmaker": "bet365",
+  "outcome": "home",
+  "minutes_to_kickoff": 1400,
+  "price": 1.92,
+  "margin": 0.06137387387387383,
+  "p": 0.49071618037135284,
+  "p_previous_5m": 0.49071618037135284,
+  "p_previous_10m": 0.49071618037135284,
+  "p_previous_30m": 0.49071618037135284,
+  "others": [
+    {"bookmaker": "pinnacle", "p": 0.49361604452988267, "p_previous_10m": 0.49361604452988267},
+    {"bookmaker": "sbobet", "p": 0.45861959365296695, "p_previous_10m": 0.45861959365296695},
+    {"bookmaker": "singbet", "p": 0.5000598771662704, "p_previous_10m": 0.5000598771662704}
+  ]
+}
